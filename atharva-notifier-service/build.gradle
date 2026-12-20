@@ -1,0 +1,39 @@
+// The birthday-notifier Spring Boot service.
+// Shared settings (Java version, group, version, repositories) are in the root build.gradle.
+plugins {
+    id 'java'
+    id 'org.springframework.boot'
+    id 'io.spring.dependency-management'
+    // Writes git.properties (branch, commit) into the jar, shown by /actuator/info
+    id 'com.gorylenko.gradle-git-properties'
+}
+
+description = 'Sends birthday wishes to Atharva Investments clients through listmonk'
+
+// Dependencies live in their own file (including the atharva-notifier-client module,
+// which holds the API classes generated from the OpenAPI spec)
+apply from: rootProject.file('dependency.gradle')
+
+// Writes META-INF/build-info.properties (name, version, build time), shown by /actuator/info
+springBoot {
+    buildInfo {
+        properties {
+            additional = [description: project.description]
+        }
+    }
+}
+
+gitProperties {
+    // Build without git information instead of failing (e.g. a source download without .git)
+    failOnNoGitDirectory = false
+    keys = ['git.branch', 'git.commit.id', 'git.commit.id.abbrev', 'git.commit.time', 'git.dirty']
+}
+
+// One jar with a fixed name (atharva-notifier-service/build/libs/atharva-notifier.jar),
+// which the Dockerfile copies
+tasks.named('bootJar') {
+    archiveFileName = 'atharva-notifier.jar'
+}
+tasks.named('jar') {
+    enabled = false
+}

@@ -1,9 +1,12 @@
 spring:
   application:
     name: atharva-notifier
+  config:
+    # Local-only values (git-ignored). Missing in Docker/Dokploy, where env variables are used.
+    import: optional:file:./config/application-local.yml
 
 server:
-  port: 8080
+  port: 9001
 
 # listmonk connection: provided from outside (environment variables), never stored here
 listmonk:

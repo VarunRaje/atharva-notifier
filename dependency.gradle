@@ -1,0 +1,47 @@
+// Dependencies of every module, in one place. Each module's build.gradle applies this
+// file (apply from: rootProject.file('dependency.gradle')) and gets its own block below.
+// Versions come from Spring Boot's dependency management, except springdoc (not managed by Boot).
+def moduleDependencies = [
+
+    // ---- API contract: classes generated from openapi.yaml ----
+    'atharva-notifier-client': {
+        // Used by the generated API, controller and models; "api" passes them on to the service
+        api 'org.springframework:spring-webmvc'
+        api 'jakarta.validation:jakarta.validation-api'
+        api 'com.fasterxml.jackson.core:jackson-annotations'
+        // Provided at run time by the service (Tomcat, JDK annotations)
+        compileOnly 'jakarta.servlet:jakarta.servlet-api'
+        compileOnly 'jakarta.annotation:jakarta.annotation-api'
+    },
+
+    // ---- The Spring Boot service ----
+    'atharva-notifier-service': {
+        // Generated API classes and the OpenAPI spec
+        implementation project(':atharva-notifier-client')
+        // Web endpoints (Spring MVC + embedded Tomcat)
+        implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+        // RestClient, used to call the listmonk API
+        implementation 'org.springframework.boot:spring-boot-starter-restclient'
+        // Bean Validation (@Valid, @NotNull, @Email) used by the generated API and models
+        implementation 'org.springframework.boot:spring-boot-starter-validation'
+        // Health and info endpoints: /actuator/health, /actuator/info (Spring Boot Actuator)
+        implementation 'org.springframework.boot:spring-boot-starter-actuator'
+        // Swagger UI for the OpenAPI spec (static/openapi.yaml from atharva-notifier-client)
+        implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.3.0'
+
+        // Lombok: @Slf4j creates the SLF4J logger in each class (compile time only)
+        compileOnly 'org.projectlombok:lombok'
+        annotationProcessor 'org.projectlombok:lombok'
+
+        testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+        testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+        testCompileOnly 'org.projectlombok:lombok'
+        testAnnotationProcessor 'org.projectlombok:lombok'
+    },
+]
+
+def deps = moduleDependencies[project.name]
+if (deps == null) {
+    throw new GradleException("dependency.gradle has no dependencies for module '${project.name}'")
+}
+dependencies deps
