@@ -1,38 +1,35 @@
+// Root build: settings shared by all modules. Each module has its own build.gradle.
+// Plugin versions are declared once here and applied in the modules that need them.
 plugins {
-    id 'java'
-    id 'org.springframework.boot' version '4.2.1'
-    id 'io.spring.dependency-management' version '1.1.7'
+    id 'org.springframework.boot' version '4.2.1' apply false
+    id 'io.spring.dependency-management' version '1.1.7' apply false
+    id 'org.openapi.generator' version '7.28.0' apply false
+    id 'com.gorylenko.gradle-git-properties' version '4.0.2' apply false
 }
 
-group = 'in.atharva'
-version = '1.0.0'
-description = 'Sends birthday wishes to Atharva Investments clients through listmonk'
+allprojects {
+    group = 'in.atharva'
+    version = '1.0.0'
 
-java {
-    toolchain {
-        languageVersion = JavaLanguageVersion.of(25)
+    repositories {
+        mavenCentral()
     }
 }
 
-repositories {
-    mavenCentral()
-}
-
-dependencies {
-    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
-    implementation 'org.springframework.boot:spring-boot-starter-restclient'
-    testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
-    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
-}
-
-tasks.named('test') {
-    useJUnitPlatform()
-}
-
-// One jar with a fixed name (build/libs/atharva-notifier.jar), which the Dockerfile copies
-tasks.named('bootJar') {
-    archiveFileName = 'atharva-notifier.jar'
-}
-tasks.named('jar') {
-    enabled = false
+subprojects {
+    plugins.withType(JavaPlugin).configureEach {
+        java {
+            toolchain {
+                languageVersion = JavaLanguageVersion.of(25)
+            }
+        }
+        // Keep parameter names in the bytecode: Spring uses them for @RequestParam names
+        // and validation messages (Spring Boot's plugin does this only for the service)
+        tasks.withType(JavaCompile).configureEach {
+            options.compilerArgs.add('-parameters')
+        }
+        tasks.named('test') {
+            useJUnitPlatform()
+        }
+    }
 }

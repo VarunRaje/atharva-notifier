@@ -3,6 +3,53 @@
 Sends a birthday email every morning at 8:00 AM (India time) to listmonk subscribers
 whose birthday is today, through the listmonk API.
 
+## Project structure
+
+A multi-module Gradle build:
+
+```
+atharva-notifier/                 root: shared Gradle settings, Docker, CI
+  build.gradle                    Java 25, group, version, plugin versions for all modules
+  settings.gradle                 lists the modules
+  dependency.gradle               dependencies of every module (one block per module)
+  Dockerfile, docker-compose*.yml
+  atharva-notifier-client/        the API contract
+    build.gradle                  OpenAPI generation
+    src/main/resources/static/openapi.yaml   the spec
+                                  -> generated: in.atharva.notifier.api, in.atharva.notifier.model
+  atharva-notifier-service/       the Spring Boot service (depends on the client module)
+    build.gradle                  Spring Boot, jar settings
+    src/                          hand-written code: delegate impl, service, listmonk client, ...
+    config/                       application.yml (+ git-ignored application-local.yml)
+```
+
+Run Gradle from the root folder: `./gradlew bootJar`, `./gradlew bootRun`, etc.
+
+### API-first
+
+The API is defined in `atharva-notifier-client/src/main/resources/static/openapi.yaml`. On every build, OpenAPI
+Generator creates the API code from it into `atharva-notifier-client/build/generated/openapi` (never edit those
+files: change the spec and rebuild).
+
+```
+atharva-notifier-client:
+openapi.yaml ──generates──> api/BirthdaysApi            routes, validation
+                            api/BirthdaysApiController  HTTP layer, forwards to the delegate
+                            api/BirthdaysApiDelegate    one method per endpoint
+                            model/*                     request and response classes
+
+atharva-notifier-service: src/main/java/in/atharva/notifier/
+  delegate/BirthdaysApiDelegateImpl   implements the delegate, calls the service
+  service/BirthdayService             business logic
+  client/ListmonkClient               calls the listmonk API (client/dto: its JSON)
+  scheduler/BirthdayScheduler         daily run
+  config/                             listmonk settings and HTTP client
+  exception/                          errors -> responses from the spec
+```
+
+To add or change an endpoint: edit `openapi.yaml`, run `./gradlew compileJava`, then
+implement the new delegate method in `BirthdaysApiDelegateImpl`.
+
 ## Before you run it
 
 1. In listmonk, create a **transactional** template for the birthday email and note its ID
@@ -39,24 +86,28 @@ On Windows use `gradlew.bat bootRun` (set the variables with `set NAME=value`).
 
 ## Settings
 
-Other settings live in `conf/application.yml`, outside the jar, so you can change them
-without rebuilding. The app reads `./conf/` relative to the folder you start it from.
+Other settings live in `atharva-notifier-service/config/application.yml`, outside the jar, so you can change
+them without rebuilding. Spring Boot reads `./config/application.yml` relative to the
+folder you start the app from; `./gradlew bootRun` starts it in `atharva-notifier-service/`. For local runs,
+put your listmonk values in `atharva-notifier-service/config/application-local.yml` (git-ignored);
+`config/application.yml` loads it.
 
-To deploy, build the jar and keep the `conf` folder next to it:
+To deploy, build the jar and keep the `config` folder next to it:
 
 ```bash
 ./gradlew bootJar
-# copy build/libs/atharva-notifier.jar and the conf/ folder to the server, then:
+# copy atharva-notifier-service/build/libs/atharva-notifier.jar and atharva-notifier-service/config/ to the server
+# (config/ next to the jar), then:
 java -jar atharva-notifier.jar
 ```
 
 To use a different folder, start it with
-`java -jar atharva-notifier.jar --spring.config.additional-location=file:/path/to/conf/`.
+`java -jar atharva-notifier.jar --spring.config.additional-location=file:/path/to/config/`.
 
 ## Docker / Dokploy
 
 The image contains only the jar (no source code) and takes the same environment
-variables (see Configuration); no `conf/` folder needed.
+variables (see Configuration); no `config/` folder needed.
 
 ### Image build (GitHub Action)
 
@@ -92,20 +143,83 @@ cp .env.example .env        # fill it in
 IMAGE=atharva-notifier:local docker compose -f docker-compose.yml -f docker-compose.local.yml up -d --build
 ```
 
+## HTTPS
+
+**On Dokploy (recommended):** let Dokploy handle HTTPS. In the compose service, open
+**Domains**, add your domain, set the container port to `9001`, turn on **HTTPS** and
+pick **Let's Encrypt**. Dokploy's Traefik then serves HTTPS with a free, auto-renewed
+certificate and forwards plain HTTP to the app. The app trusts the proxy's
+`X-Forwarded-*` headers (`server.forward-headers-strategy: native`), so links and
+Swagger UI use `https://`. Keep `SSL_ENABLED=false`.
+
+**HTTPS served by the app itself** (no proxy, or local testing): give it a PEM
+certificate and key.
+
+| Variable | Example |
+|---|---|
+| `SSL_ENABLED` | `true` |
+| `SSL_CERTIFICATE` | `/app/certs/fullchain.pem` (certificate plus intermediates) |
+| `SSL_PRIVATE_KEY` | `/app/certs/privkey.pem` |
+| `SSL_PRIVATE_KEY_PASSWORD` | only if the key is encrypted |
+
+The port then serves HTTPS instead of HTTP. Certificate files are re-read when they
+change, so renewals need no restart. For local testing, make a self-signed certificate:
+
+```bash
+mkdir -p certs
+openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj "/CN=localhost" \
+  -addext "subjectAltName=DNS:localhost" -keyout certs/privkey.pem -out certs/fullchain.pem
+# bootRun starts in atharva-notifier-service/, so give absolute paths
+SSL_ENABLED=true SSL_CERTIFICATE=$PWD/certs/fullchain.pem SSL_PRIVATE_KEY=$PWD/certs/privkey.pem ./gradlew bootRun
+# then https://localhost:9001/swagger-ui.html (the browser will warn: self-signed)
+```
+
+`certs/` and `*.pem` are git-ignored.
+
+## Health and info
+
+Spring Boot Actuator endpoints (only these are exposed):
+
+| Endpoint | What it says |
+|---|---|
+| `GET /actuator/health` | Overall status and each check: `listmonk` (reachable, credentials accepted, its version), SSL. `200` when UP, `503` when anything is DOWN |
+| `GET /actuator/health/liveness` | Is the app running? Used by the Docker `HEALTHCHECK` |
+| `GET /actuator/health/readiness` | Is it ready to take requests? |
+| `GET /actuator/info` | App name, build (version, time), git (branch, commit), Java and OS |
+
+```bash
+curl http://localhost:9001/actuator/health
+curl http://localhost:9001/actuator/info
+```
+
+A listmonk outage makes `/actuator/health` DOWN but not liveness, so Docker doesn't
+restart the app because of it. Calls to listmonk time out after 5 s (connect) / 20 s (read).
+These endpoints aren't part of `openapi.yaml`, so Swagger UI doesn't list them.
+
+## API documentation (Swagger)
+
+The OpenAPI spec is `atharva-notifier-client/src/main/resources/static/openapi.yaml`. Keep it up to date when
+an endpoint changes. With the app running:
+
+- Swagger UI: http://localhost:9001/swagger-ui.html
+- Spec: http://localhost:9001/openapi.yaml
+
+"Try it out" in Swagger UI calls the real endpoints and sends real emails.
+
 ## Send on demand
 
 ```bash
 # See who has a birthday today (sends nothing)
-curl -X POST "http://localhost:8080/birthdays/send?dryRun=true"
+curl -X POST "http://localhost:9001/birthdays/send?dryRun=true"
 
 # Send today's wishes now
-curl -X POST "http://localhost:8080/birthdays/send"
+curl -X POST "http://localhost:9001/birthdays/send"
 
 # Send a wish to one subscriber, any day (they must exist in listmonk)
-curl -X POST "http://localhost:8080/birthdays/send-to?email=priya@example.com"
+curl -X POST "http://localhost:9001/birthdays/send-to?email=priya@example.com"
 
 # Send a wish to anyone, from the request body (no listmonk subscriber needed)
-curl -X POST "http://localhost:8080/birthdays/wish" \
+curl -X POST "http://localhost:9001/birthdays/wish" \
   -H "Content-Type: application/json" \
   -d '{"name": "Priya Kulkarni", "email": "priya@example.com"}'
 ```
@@ -114,5 +228,5 @@ curl -X POST "http://localhost:8080/birthdays/wish" \
 the first name as `{{ .Tx.Data.name }}` (and `full_name`, `email`). `.Subscriber.Name`
 is empty, so the request sets the subject to `Happy Birthday, {{ .Tx.Data.name }}! 🎉`.
 
-The endpoint has no login, so keep port 8080 private (don't expose it to the internet).
+The endpoint has no login, so keep port 9001 private (don't expose it to the internet).
 Calling it after the 8 AM run sends the same people a second email.

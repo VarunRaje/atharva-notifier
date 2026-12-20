@@ -1,0 +1,246 @@
+openapi: 3.1.0
+info:
+  title: Atharva Notifier API
+  version: 1.0.0
+  description: |
+    Sends birthday wishes to Atharva Investments clients through listmonk.
+
+    A scheduled job sends the wishes every day (8:00 AM India time by default). These
+    endpoints send them on demand.
+
+    **No authentication:** keep this service on a private network.
+servers:
+  - url: /
+    description: This server
+
+tags:
+  - name: Birthdays
+    description: Send birthday wishes on demand
+
+paths:
+  /birthdays/send:
+    post:
+      tags: [Birthdays]
+      operationId: sendTodaysWishes
+      summary: Send today's birthday wishes now
+      description: |
+        Finds enabled listmonk subscribers whose `birthday` attribute (YYYY-MM-DD) falls
+        on today's date (India time) and sends each one the birthday template.
+
+        Calling this after the daily run sends the same people a second email. Use
+        `dryRun=true` to only see who would get a wish.
+      parameters:
+        - name: dryRun
+          in: query
+          required: false
+          description: "`true` lists today's birthdays and sends nothing."
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          description: One line per person, saying whether the wish was sent.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
+              examples:
+                dryRun:
+                  summary: dryRun=true
+                  value:
+                    - "would send: Priya Kulkarni <priya@example.com>"
+                sent:
+                  summary: Wishes sent
+                  value:
+                    - "sent: Priya Kulkarni <priya@example.com>"
+                    - "failed: Rahul Joshi <rahul@example.com> - 422 Unprocessable Entity"
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /birthdays/send-to:
+    post:
+      tags: [Birthdays]
+      operationId: sendWishToSubscriber
+      summary: Send a wish to one listmonk subscriber
+      description: |
+        Sends the birthday template to the listmonk subscriber with this email, on any
+        day. The subscriber must exist in listmonk.
+      parameters:
+        - name: email
+          in: query
+          required: true
+          description: Email of an existing listmonk subscriber.
+          schema:
+            type: string
+            format: email
+          example: priya@example.com
+      responses:
+        '200':
+          description: Wish sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SentResult'
+              example:
+                status: sent
+                email: priya@example.com
+        '400':
+          description: The email is missing or not a valid address.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+              example:
+                error: email is missing or not a valid email address
+        '4XX':
+          $ref: '#/components/responses/ListmonkRejected'
+        '5XX':
+          $ref: '#/components/responses/ListmonkRejected'
+
+  /birthdays/wish:
+    post:
+      tags: [Birthdays]
+      operationId: sendWish
+      summary: Send a wish to any name and email
+      description: |
+        Sends the birthday template to the name and email in the body. The person does
+        not need to be a listmonk subscriber.
+
+        The template receives the first word of `name` as `{{ .Tx.Data.name }}`, plus
+        `full_name` and `email`. Uses listmonk's `external` transactional mode, which
+        needs listmonk v6.0.0 or later; older versions answer "Subscriber not found".
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WishRequest'
+            example:
+              name: Priya Kulkarni
+              email: priya@example.com
+      responses:
+        '200':
+          description: Wish sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WishSentResult'
+              example:
+                status: sent
+                name: Priya Kulkarni
+                email: priya@example.com
+        '400':
+          description: The body is missing, `name` is empty, or `email` is not valid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+              examples:
+                noBody:
+                  value:
+                    error: request body is missing or is not valid JSON
+                noName:
+                  value:
+                    error: name is required
+                badEmail:
+                  value:
+                    error: email is missing or not a valid email address
+        '4XX':
+          $ref: '#/components/responses/ListmonkRejected'
+        '5XX':
+          $ref: '#/components/responses/ListmonkRejected'
+
+components:
+  schemas:
+    WishRequest:
+      type: object
+      required: [name, email]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          description: Full name. The first word is used in the greeting.
+          example: Priya Kulkarni
+        email:
+          type: string
+          format: email
+          example: priya@example.com
+
+    SentResult:
+      type: object
+      required: [status, email]
+      properties:
+        status:
+          type: string
+          enum: [sent]
+        email:
+          type: string
+          format: email
+
+    WishSentResult:
+      type: object
+      required: [status, name, email]
+      properties:
+        status:
+          type: string
+          enum: [sent]
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+
+    FailedResult:
+      type: object
+      required: [status, email, error]
+      description: listmonk refused the send. The HTTP status is listmonk's own.
+      properties:
+        status:
+          type: string
+          enum: [failed]
+        email:
+          type: string
+          format: email
+        error:
+          type: string
+          description: listmonk's response body.
+          example: '{"message":"Subscriber (0: priya@example.com) not found"}'
+
+    ValidationError:
+      type: object
+      required: [error]
+      description: The request was invalid; the message says why.
+      properties:
+        error:
+          type: string
+          example: name is required
+
+    SpringError:
+      type: object
+      description: Spring Boot's default error body (missing parameter, unexpected error).
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+        status:
+          type: integer
+        error:
+          type: string
+        path:
+          type: string
+
+  responses:
+    ListmonkRejected:
+      description: listmonk refused the send; its status code and reason are passed on.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/FailedResult'
+    ServerError:
+      description: listmonk could not be reached or returned an error.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/SpringError'

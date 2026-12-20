@@ -1,0 +1,67 @@
+// The API contract: openapi.yaml and the Java classes generated from it.
+//   src/main/resources/static/openapi.yaml   the spec (also served by the service at /openapi.yaml)
+//   in.atharva.notifier.api                  BirthdaysApi, BirthdaysApiController, BirthdaysApiDelegate
+//   in.atharva.notifier.model                request and response classes
+// atharva-notifier-service depends on this module and implements BirthdaysApiDelegate.
+plugins {
+    id 'java-library'
+    id 'io.spring.dependency-management'
+    id 'org.openapi.generator'
+}
+
+description = 'API contract of atharva-notifier: OpenAPI spec and generated API and model classes'
+
+// Same library versions as the service (Spring Boot's managed versions)
+dependencyManagement {
+    imports {
+        mavenBom org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES
+    }
+}
+
+// Dependencies live in their own file
+apply from: rootProject.file('dependency.gradle')
+
+// ---- API-first: generate the API interfaces, delegates and models from the spec ----
+// Output: atharva-notifier-client/build/generated/openapi/src/main/java (never edit it; change the spec instead)
+def openApiSpec = "$projectDir/src/main/resources/static/openapi.yaml"
+def openApiOut = layout.buildDirectory.dir('generated/openapi')
+
+openApiGenerate {
+    generatorName = 'spring'
+    library = 'spring-boot'
+    inputSpec = openApiSpec
+    outputDir = openApiOut.get().asFile.path
+    apiPackage = 'in.atharva.notifier.api'
+    modelPackage = 'in.atharva.notifier.model'
+    // Only the API interfaces, controllers, delegates, models and ApiUtil:
+    // no generated application class, pom.xml or README
+    globalProperties = [apis: '', models: '', supportingFiles: 'ApiUtil.java']
+    generateApiTests = false
+    generateModelTests = false
+    generateApiDocumentation = false
+    generateModelDocumentation = false
+    configOptions = [
+        useSpringBoot4        : 'true',
+        useJackson3           : 'true',
+        delegatePattern       : 'true',   // BirthdaysApiController -> BirthdaysApiDelegate (we implement it)
+        useTags               : 'true',   // class names from the spec's tags: "Birthdays" -> BirthdaysApi
+        useBeanValidation     : 'true',
+        openApiNullable       : 'false',
+        // No Swagger annotations: Swagger UI shows the spec file itself (static/openapi.yaml)
+        documentationProvider : 'none',
+        annotationLibrary     : 'none',
+        hideGenerationTimestamp: 'true',
+        sourceFolder          : 'src/main/java',
+    ]
+}
+
+// Regenerate when the spec changes, and compile the generated code with ours
+tasks.named('openApiGenerate') {
+    inputs.file(openApiSpec)
+    outputs.dir(openApiOut)
+    doFirst { delete openApiOut }
+}
+sourceSets.main.java.srcDir openApiOut.map { it.dir('src/main/java') }
+tasks.named('compileJava') {
+    dependsOn 'openApiGenerate'
+}

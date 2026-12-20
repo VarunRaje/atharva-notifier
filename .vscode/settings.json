@@ -1,4 +1,6 @@
 {
   "java.compile.nullAnalysis.mode": "automatic",
-  "java.configuration.updateBuildConfiguration": "interactive"
+  // Re-sync with Gradle whenever build files change (modules, dependencies), so VS Code
+  // doesn't keep running stale classes from bin/
+  "java.configuration.updateBuildConfiguration": "automatic"
 }

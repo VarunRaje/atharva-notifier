@@ -1,7 +1,7 @@
 services:
   atharva-notifier:
     # The image the GitHub Action pushes, e.g. ghcr.io/your-github-user/atharva-notifier:latest
-    image: ${IMAGE:?set IMAGE, e.g. ghcr.io/your-github-user/atharva-notifier:latest}
+    image: ghcr.io/your-github-user/atharva-notifier:latest
     # Fetch the newest image on every deploy
     pull_policy: always
     restart: unless-stopped
@@ -14,8 +14,16 @@ services:
       LISTMONK_BIRTHDAY_TEMPLATE_ID: ${LISTMONK_BIRTHDAY_TEMPLATE_ID}
       # When the daily run happens (sec min hour day month weekday), India time
       BIRTHDAY_CRON: ${BIRTHDAY_CRON}
-    # Port 8080 is reachable only by other containers (e.g. Dokploy's Traefik), not
-    # published on the server. The endpoints have no login: don't expose them publicly
-    # without protecting them first.
+      # Port inside the container (must match "expose" below)
+      SERVER_PORT: "9001"
+      # HTTPS: normally Dokploy handles it (add a domain with HTTPS / Let's Encrypt) and
+      # forwards plain HTTP to port 9001, so leave SSL_ENABLED false.
+      # For HTTPS served by the app itself, set SSL_ENABLED=true and mount the
+      # certificate files (uncomment "volumes" below).
+      SSL_ENABLED: ${SSL_ENABLED:-false}
+      SSL_CERTIFICATE: ${SSL_CERTIFICATE:-/app/certs/fullchain.pem}
+      SSL_PRIVATE_KEY: ${SSL_PRIVATE_KEY:-/app/certs/privkey.pem}
+    # volumes:
+    #   - ./certs:/app/certs:ro
     expose:
-      - "8080"
+      - "9001"

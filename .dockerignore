@@ -1,3 +1,3 @@
 # Send Docker only the built jar: no source, config or secrets
 *
-!build/libs/atharva-notifier.jar
+!atharva-notifier-service/build/libs/atharva-notifier.jar

@@ -1,0 +1,79 @@
+# Built into the jar. config/application.yml (and environment variables) override these.
+
+server:
+  # Behind a reverse proxy that handles HTTPS (Dokploy/Traefik, nginx): trust its
+  # X-Forwarded-Proto/-Host/-For headers, so the app knows the original request was
+  # HTTPS (correct links in Swagger UI and redirects, real client IP in logs).
+  # Only headers from private-network proxies (10.x, 172.16-31.x, 192.168.x, localhost) are trusted.
+  forward-headers-strategy: native
+  # Built-in HTTPS, off by default. To serve HTTPS directly from the app:
+  #   SSL_ENABLED=true
+  #   SSL_CERTIFICATE=/path/to/fullchain.pem   (PEM certificate, with any intermediates)
+  #   SSL_PRIVATE_KEY=/path/to/privkey.pem     (PEM private key)
+  # The port (SERVER_PORT) then serves HTTPS instead of HTTP.
+  ssl:
+    enabled: ${SSL_ENABLED:false}
+    bundle: server
+
+spring:
+  ssl:
+    bundle:
+      pem:
+        server:
+          # Re-read the files when they change (e.g. certificate renewal), no restart needed
+          reload-on-update: true
+          keystore:
+            certificate: ${SSL_CERTIFICATE:}
+            private-key: ${SSL_PRIVATE_KEY:}
+            private-key-password: ${SSL_PRIVATE_KEY_PASSWORD:}
+
+# Health and info endpoints (Spring Boot Actuator). Only these two are exposed.
+#   /actuator/health             overall status, with the listmonk check (503 when DOWN)
+#   /actuator/health/liveness    is the app running? (used by the Docker HEALTHCHECK)
+#   /actuator/health/readiness   is it ready to take requests?
+#   /actuator/info               app, build, git, Java and OS details
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always
+      probes:
+        enabled: true
+  health:
+    # No disk space check (it also exposed the app's folder path)
+    diskspace:
+      enabled: false
+    # Liveness/readiness state on the main port (not only when running on Kubernetes)
+    livenessstate:
+      enabled: true
+    readinessstate:
+      enabled: true
+  info:
+    env:
+      enabled: true
+    java:
+      enabled: true
+    os:
+      enabled: true
+    build:
+      enabled: true
+    git:
+      enabled: true
+      mode: simple
+
+# Shown under "app" in /actuator/info
+info:
+  app:
+    name: atharva-notifier
+    description: Sends birthday wishes to Atharva Investments clients through listmonk
+
+# Swagger UI at /swagger-ui.html, showing the hand-written spec at /openapi.yaml
+# (src/main/resources/static/openapi.yaml) instead of generating one from the code.
+# springdoc still serves its own generated spec at /v3/api-docs: Swagger UI reads its
+# settings from /v3/api-docs/swagger-config, so that endpoint can't be turned off.
+springdoc:
+  swagger-ui:
+    url: /openapi.yaml
