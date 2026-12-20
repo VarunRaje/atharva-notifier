@@ -1,0 +1,18 @@
+spring:
+  application:
+    name: atharva-notifier
+
+server:
+  port: 8080
+
+# listmonk connection: provided from outside (environment variables), never stored here
+listmonk:
+  url: ${LISTMONK_URL}
+  username: ${LISTMONK_USERNAME}
+  token: ${LISTMONK_TOKEN}
+  # ID of the birthday transactional template (listmonk -> Campaigns -> Templates)
+  birthday-template-id: ${LISTMONK_BIRTHDAY_TEMPLATE_ID}
+
+# When the daily run happens (sec min hour day month weekday), India time
+birthday:
+  cron: "0 0 8 * * *"

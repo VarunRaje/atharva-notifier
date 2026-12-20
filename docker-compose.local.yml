@@ -1,0 +1,7 @@
+# Local override: build the image from your own jar instead of pulling it from GHCR.
+#   ./gradlew bootJar
+#   IMAGE=atharva-notifier:local docker compose -f docker-compose.yml -f docker-compose.local.yml up -d --build
+services:
+  atharva-notifier:
+    build: .
+    pull_policy: build
