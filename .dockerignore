@@ -1,3 +1,6 @@
-# Send Docker only the built jar: no source, config or secrets
+# Send Docker only the built jar and the settings files: no source or secrets
 *
 !atharva-notifier-service/build/libs/atharva-notifier.jar
+!atharva-notifier-service/conf/
+# Local settings hold the listmonk token: never in the image
+atharva-notifier-service/conf/application-local.yml

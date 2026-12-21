@@ -47,6 +47,9 @@ openApiGenerate {
         useTags               : 'true',   // class names from the spec's tags: "Birthdays" -> BirthdaysApi
         useBeanValidation     : 'true',
         openApiNullable       : 'false',
+        // A list field that isn't in the request stays null (not an empty list), so a
+        // partial update can tell "not sent" from "sent empty"
+        containerDefaultToNull: 'true',
         // No Swagger annotations: Swagger UI shows the spec file itself (static/openapi.yaml)
         documentationProvider : 'none',
         annotationLibrary     : 'none',

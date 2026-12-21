@@ -1,9 +1,11 @@
 package in.atharva.notifier.exception;
 
+import in.atharva.notifier.model.ApiError;
 import in.atharva.notifier.model.FailedResult;
 import in.atharva.notifier.model.ValidationError;
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
+import tools.jackson.core.JacksonException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
@@ -73,7 +75,34 @@ public class GlobalExceptionHandler {
     /** No body, or not valid JSON. */
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ValidationError> unreadableBody(HttpMessageNotReadableException e) {
+        // Valid JSON but a field of the wrong type or format, e.g. birthday "20-12-1985":
+        // name the field instead of rejecting the whole body
+        String field = invalidField(e);
+        if (field != null) {
+            return badRequest(field + " has an invalid value");
+        }
         return badRequest("request body is missing or is not valid JSON");
+    }
+
+    /** The JSON field Jackson couldn't read (e.g. "birthday", "lists[0]"), or null. */
+    private static String invalidField(Throwable e) {
+        for (Throwable cause = e; cause != null; cause = cause.getCause()) {
+            if (cause instanceof JacksonException jackson && !jackson.getPath().isEmpty()) {
+                StringBuilder field = new StringBuilder();
+                for (JacksonException.Reference ref : jackson.getPath()) {
+                    if (ref.getPropertyName() != null) {
+                        field.append(field.isEmpty() ? "" : ".").append(ref.getPropertyName());
+                    } else if (ref.getIndex() >= 0) {
+                        field.append('[').append(ref.getIndex()).append(']');
+                    }
+                }
+                return field.isEmpty() ? null : field.toString();
+            }
+            if (cause.getCause() == cause) {
+                break;
+            }
+        }
+        return null;
     }
 
     /** listmonk refused the send: pass on its status and reason. */
@@ -81,6 +110,12 @@ public class GlobalExceptionHandler {
     public ResponseEntity<FailedResult> deliveryFailed(WishDeliveryException e) {
         return ResponseEntity.status(e.getStatus())
                 .body(new FailedResult(FailedResult.StatusEnum.FAILED, e.getEmail(), e.getListmonkResponse()));
+    }
+
+    /** listmonk refused a subscriber request: pass on its status and reason. */
+    @ExceptionHandler(ListmonkRequestException.class)
+    public ResponseEntity<ApiError> listmonkRefused(ListmonkRequestException e) {
+        return ResponseEntity.status(e.getStatus()).body(new ApiError(e.getReason()));
     }
 
     private static ResponseEntity<ValidationError> badRequest(String message) {

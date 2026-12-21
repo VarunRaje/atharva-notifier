@@ -20,7 +20,7 @@ atharva-notifier/                 root: shared Gradle settings, Docker, CI
   atharva-notifier-service/       the Spring Boot service (depends on the client module)
     build.gradle                  Spring Boot, jar settings
     src/                          hand-written code: delegate impl, service, listmonk client, ...
-    config/                       application.yml (+ git-ignored application-local.yml)
+    conf/                         application.yml, application-{profile}.yml (+ git-ignored application-local.yml)
 ```
 
 Run Gradle from the root folder: `./gradlew bootJar`, `./gradlew bootRun`, etc.
@@ -86,28 +86,35 @@ On Windows use `gradlew.bat bootRun` (set the variables with `set NAME=value`).
 
 ## Settings
 
-Other settings live in `atharva-notifier-service/config/application.yml`, outside the jar, so you can change
-them without rebuilding. Spring Boot reads `./config/application.yml` relative to the
-folder you start the app from; `./gradlew bootRun` starts it in `atharva-notifier-service/`. For local runs,
-put your listmonk values in `atharva-notifier-service/config/application-local.yml` (git-ignored);
-`config/application.yml` loads it.
+All settings files live in `atharva-notifier-service/conf/`, outside the jar, so you can
+change them without rebuilding:
 
-To deploy, build the jar and keep the `config` folder next to it:
+| File | Purpose |
+|---|---|
+| `conf/application.yml` | Shared settings (port, listmonk placeholders, cron) |
+| `conf/application-local.yml` | Your listmonk values for local runs (git-ignored, never in the image) |
+| `conf/application-{profile}.yml` | Settings for a profile, e.g. `application-prod.yml` |
+
+The app reads `./conf/` relative to the folder you start it from; `./gradlew bootRun`
+starts it in `atharva-notifier-service/`. A profile file is used when that profile is
+active (`SPRING_PROFILES_ACTIVE=prod`).
+
+To deploy without Docker, build the jar and keep the `conf` folder next to it:
 
 ```bash
 ./gradlew bootJar
-# copy atharva-notifier-service/build/libs/atharva-notifier.jar and atharva-notifier-service/config/ to the server
-# (config/ next to the jar), then:
+# copy atharva-notifier-service/build/libs/atharva-notifier.jar and atharva-notifier-service/conf/ to the server
+# (conf/ next to the jar), then:
 java -jar atharva-notifier.jar
 ```
 
 To use a different folder, start it with
-`java -jar atharva-notifier.jar --spring.config.additional-location=file:/path/to/config/`.
+`java -jar atharva-notifier.jar --spring.config.additional-location=file:/path/to/conf/`.
 
 ## Docker / Dokploy
 
-The image contains only the jar (no source code) and takes the same environment
-variables (see Configuration); no `config/` folder needed.
+The image contains only the jar and the `conf/` folder at `/app/conf` (no source code;
+`application-local.yml` is left out). It takes the same environment variables (see Configuration).
 
 ### Image build (GitHub Action)
 
@@ -196,6 +203,37 @@ A listmonk outage makes `/actuator/health` DOWN but not liveness, so Docker does
 restart the app because of it. Calls to listmonk time out after 5 s (connect) / 20 s (read).
 These endpoints aren't part of `openapi.yaml`, so Swagger UI doesn't list them.
 
+## Manage subscribers
+
+List, get, add, update and delete listmonk subscribers. The birthday is stored as the subscriber's
+`birthday` attribute (YYYY-MM-DD), which the daily run reads.
+
+```bash
+# List, newest first: page (from 1), perPage (1-500, default 50), optional listId
+curl "http://localhost:9001/subscribers?page=1&perPage=50"
+curl "http://localhost:9001/subscribers?listId=1"
+
+# Get one
+curl http://localhost:9001/subscribers/42
+
+# Add (status defaults to enabled; lists are listmonk list IDs)
+curl -X POST http://localhost:9001/subscribers -H "Content-Type: application/json" \
+  -d '{"email": "priya@example.com", "name": "Priya Kulkarni", "birthday": "1985-12-20", "lists": [1]}'
+
+# Update: only the fields you send change; other attributes and lists are kept
+curl -X PATCH http://localhost:9001/subscribers/42 -H "Content-Type: application/json" \
+  -d '{"birthday": "1985-12-21"}'
+
+# Delete
+curl -X DELETE http://localhost:9001/subscribers/42
+```
+
+Responses: `200` with `{subscribers, total, page, perPage}` on list, `200` with the
+subscriber on get, `201` with the subscriber (and a `Location` header) on create, `200` on
+update, `204` on delete. listmonk's refusals keep listmonk's status and reason, e.g.
+`409 {"error": "E-mail already exists."}` or `404 {"error": "Subscriber not found."}`.
+New subscriptions are confirmed straight away (no opt-in email for double opt-in lists).
+
 ## API documentation (Swagger)
 
 The OpenAPI spec is `atharva-notifier-client/src/main/resources/static/openapi.yaml`. Keep it up to date when
@@ -205,6 +243,10 @@ an endpoint changes. With the app running:
 - Spec: http://localhost:9001/openapi.yaml
 
 "Try it out" in Swagger UI calls the real endpoints and sends real emails.
+
+**Production:** set `SPRING_PROFILES_ACTIVE=prod` (e.g. in Dokploy's Environment) to turn
+off Swagger UI, `/v3/api-docs` and `/openapi.yaml`; they then return 404. The settings
+are in `atharva-notifier-service/conf/application-prod.yml`.
 
 ## Send on demand
 

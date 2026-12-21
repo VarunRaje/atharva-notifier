@@ -8,7 +8,7 @@ import org.springframework.validation.annotation.Validated;
 
 /**
  * listmonk connection settings ("listmonk.*"), provided from outside:
- * environment variables (LISTMONK_URL, ...) or config/application-local.yml.
+ * environment variables (LISTMONK_URL, ...) or conf/application-local.yml.
  * The app refuses to start if any is missing.
  */
 @Validated

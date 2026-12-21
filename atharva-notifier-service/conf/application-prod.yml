@@ -1,0 +1,18 @@
+# Production settings, used when the "prod" profile is active:
+#   SPRING_PROFILES_ACTIVE=prod   (set it in Dokploy -> Environment)
+# Read from ./conf/ like application.yml; the Docker image contains this folder.
+# Everything else comes from application.yml and environment variables as usual.
+
+# No API documentation in production
+springdoc:
+  swagger-ui:
+    enabled: false     # /swagger-ui.html
+  api-docs:
+    enabled: false     # /v3/api-docs
+
+spring:
+  web:
+    resources:
+      # Don't serve static files. The only one is /openapi.yaml (the API spec, from
+      # atharva-notifier-client), so this hides the spec too.
+      add-mappings: false

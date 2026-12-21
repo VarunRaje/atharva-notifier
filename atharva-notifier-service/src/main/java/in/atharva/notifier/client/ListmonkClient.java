@@ -2,7 +2,9 @@ package in.atharva.notifier.client;
 
 import in.atharva.notifier.client.dto.ListmonkAbout;
 import in.atharva.notifier.client.dto.ListmonkSubscriber;
+import in.atharva.notifier.client.dto.ListmonkSubscriberDetail;
 import in.atharva.notifier.client.dto.ListmonkSubscriberPage;
+import in.atharva.notifier.client.dto.ListmonkSubscriberWrite;
 import in.atharva.notifier.config.ListmonkProperties;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
@@ -108,6 +110,79 @@ public class ListmonkClient {
                 .retrieve()
                 .body(ListmonkAbout.class);
         return about == null ? null : about.version();
+    }
+
+    /** Creates a subscriber and returns its ID. */
+    public long createSubscriber(ListmonkSubscriberWrite subscriber) {
+        log.debug("Creating subscriber <{}>", subscriber.email());
+        ListmonkSubscriberWrite.Created created = restClient.post()
+                .uri("/api/subscribers")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(subscriber)
+                .retrieve()
+                .body(ListmonkSubscriberWrite.Created.class);
+        if (created == null || created.data() == null) {
+            throw new IllegalStateException("listmonk returned no subscriber after creating <" + subscriber.email() + ">");
+        }
+        return created.data().id();
+    }
+
+    /** Returns the subscriber with this ID, including attributes and list subscriptions. */
+    public ListmonkSubscriberDetail getSubscriber(long id) {
+        ListmonkSubscriberDetail.Response response = restClient.get()
+                .uri("/api/subscribers/{id}", id)
+                .retrieve()
+                .body(ListmonkSubscriberDetail.Response.class);
+        if (response == null || response.data() == null) {
+            throw new IllegalStateException("listmonk returned no data for subscriber " + id);
+        }
+        return response.data();
+    }
+
+    /**
+     * Returns one page of subscribers, newest first.
+     *
+     * @param listId only subscribers of this list, or null for all
+     */
+    public ListmonkSubscriberDetail.PageData listSubscribers(int page, int perPage, Long listId) {
+        ListmonkSubscriberDetail.PageResponse response = restClient.get()
+                .uri(uri -> {
+                    uri.path("/api/subscribers")
+                            .queryParam("page", page)
+                            .queryParam("per_page", perPage)
+                            .queryParam("order_by", "created_at")
+                            .queryParam("order", "desc");
+                    if (listId != null) {
+                        uri.queryParam("list_id", listId);
+                    }
+                    return uri.build();
+                })
+                .retrieve()
+                .body(ListmonkSubscriberDetail.PageResponse.class);
+        if (response == null || response.data() == null) {
+            return new ListmonkSubscriberDetail.PageData(List.of(), 0, page, perPage);
+        }
+        return response.data();
+    }
+
+    /** Replaces the subscriber's data: every field of the body is written. */
+    public void replaceSubscriber(long id, ListmonkSubscriberWrite subscriber) {
+        log.debug("Updating subscriber {} <{}>", id, subscriber.email());
+        restClient.put()
+                .uri("/api/subscribers/{id}", id)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(subscriber)
+                .retrieve()
+                .toBodilessEntity();
+    }
+
+    /** Deletes the subscriber permanently. */
+    public void deleteSubscriber(long id) {
+        log.debug("Deleting subscriber {}", id);
+        restClient.delete()
+                .uri("/api/subscribers/{id}", id)
+                .retrieve()
+                .toBodilessEntity();
     }
 
     private void sendTx(Map<String, Object> body) {

@@ -1,6 +1,9 @@
-# Built into the jar. config/application.yml (and environment variables) override these.
+# All app settings. Read from ./conf/ (relative to the folder the app starts in);
+# nothing is built into the jar. conf/application-{profile}.yml and environment
+# variables override these.
 
 server:
+  port: 9001
   # Behind a reverse proxy that handles HTTPS (Dokploy/Traefik, nginx): trust its
   # X-Forwarded-Proto/-Host/-For headers, so the app knows the original request was
   # HTTPS (correct links in Swagger UI and redirects, real client IP in logs).
@@ -16,6 +19,14 @@ server:
     bundle: server
 
 spring:
+  application:
+    name: atharva-notifier
+  config:
+    # Local-only values (git-ignored). Missing in Docker/Dokploy, where env variables are used.
+    import: optional:file:./conf/application-local.yml
+  jackson:
+    # Leave null fields out of JSON responses (e.g. no "birthday" when there is none)
+    default-property-inclusion: non_null
   ssl:
     bundle:
       pem:
@@ -77,3 +88,15 @@ info:
 springdoc:
   swagger-ui:
     url: /openapi.yaml
+
+# listmonk connection: provided from outside (environment variables), never stored here
+listmonk:
+  url: ${LISTMONK_URL}
+  username: ${LISTMONK_USERNAME}
+  token: ${LISTMONK_TOKEN}
+  # ID of the birthday transactional template (listmonk -> Campaigns -> Templates)
+  birthday-template-id: ${LISTMONK_BIRTHDAY_TEMPLATE_ID}
+
+# When the daily run happens (sec min hour day month weekday), India time
+birthday:
+  cron: "0 0 8 * * *"

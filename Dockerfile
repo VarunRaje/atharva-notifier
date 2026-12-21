@@ -9,10 +9,12 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --system app && useradd --system --gid app app
 COPY atharva-notifier-service/build/libs/atharva-notifier.jar /app/app.jar
+# Settings files: application.yml and application-{profile}.yml (e.g. application-prod.yml
+# for SPRING_PROFILES_ACTIVE=prod). application-local.yml is excluded by .dockerignore.
+COPY atharva-notifier-service/conf/ /app/conf/
 
-# Settings come from environment variables (LISTMONK_URL, LISTMONK_TOKEN, ...).
-# A config/application.yml mounted at /app/config/ is also read, if present
-# (Spring Boot reads ./config/ from the working folder, /app, by itself).
+# Secrets and per-server values come from environment variables (LISTMONK_URL,
+# LISTMONK_TOKEN, ...), which override the files in /app/conf/.
 ENV SERVER_PORT=9001 \
     TZ=Asia/Kolkata \
     JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75"
