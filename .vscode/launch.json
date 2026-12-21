@@ -7,8 +7,8 @@
       "request": "launch",
       "mainClass": "in.atharva.notifier.config.AtharvaNotifierApplication",
       "projectName": "atharva-notifier-service",
-      // Start in the module folder so config/application.yml (port 9001) and
-      // config/application-local.yml (listmonk settings) are found
+      // Start in the module folder so conf/application.yml (port 9001) and
+      // conf/application-local.yml (listmonk settings) are found
       "cwd": "${workspaceFolder}/atharva-notifier-service",
       // Make sure the classes generated from openapi.yaml exist before starting
       "preLaunchTask": "generate API classes"

@@ -6,7 +6,7 @@ build/
 bin/
 .DS_Store
 # local run settings with the listmonk token
-atharva-notifier-service/config/application-local.yml
+atharva-notifier-service/conf/application-local.yml
 # TLS certificates and keys
 certs/
 *.pem
